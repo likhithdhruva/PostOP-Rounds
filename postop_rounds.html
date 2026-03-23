@@ -1,0 +1,457 @@
+﻿<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>Post Op Rounds</title>
+<link rel="manifest" href="manifest.json">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="PostOp Rounds">
+<meta name="theme-color" content="#075e54">
+<style>
+*{box-sizing:border-box;margin:0;padding:0;}
+body{font-family:Arial,sans-serif;background:#f0f4f8;min-height:100vh;padding:16px 12px 170px;}
+h1{text-align:center;color:#075e54;font-size:20px;margin-bottom:14px;}
+.card{background:#fff;border-radius:12px;padding:14px;margin-bottom:12px;box-shadow:0 2px 8px #0001;}
+.card-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;}
+.card-title{font-weight:700;color:#075e54;font-size:15px;}
+.remove-btn{background:#ef4444;color:#fff;border:none;border-radius:6px;padding:3px 10px;cursor:pointer;font-size:13px;}
+label{display:block;font-size:12px;font-weight:600;color:#555;margin-bottom:3px;margin-top:8px;}
+input,select,textarea{width:100%;padding:7px 10px;border:1px solid #ddd;border-radius:7px;font-size:13px;outline:none;background:#fff;}
+input:focus,select:focus,textarea:focus{border-color:#075e54;box-shadow:0 0 0 2px #075e5420;}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:8px;}
+.row3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;}
+.combo-wrap{position:relative;}
+.combo-list{position:absolute;top:100%;left:0;right:0;background:#fff;border:1px solid #075e54;border-radius:0 0 8px 8px;z-index:999;max-height:200px;overflow-y:auto;display:none;box-shadow:0 4px 12px #0002;}
+.combo-list div{padding:8px 10px;font-size:13px;cursor:pointer;border-bottom:1px solid #f0f0f0;}
+.combo-list div:hover{background:#e7f5f3;}
+.combo-list .add-new{color:#075e54;font-weight:700;background:#f0faf8;}
+.combo-list .saved-pt{color:#3730a3;font-weight:600;background:#f5f3ff;}
+.item-row{display:flex;gap:6px;margin-bottom:6px;align-items:center;}
+.item-row input{flex:1;}
+.item-row select{width:auto;flex-shrink:0;padding:7px 4px;}
+.item-row button{background:#ef4444;color:#fff;border:none;border-radius:6px;padding:5px 9px;cursor:pointer;font-size:13px;flex-shrink:0;}
+.add-btn{background:#e7f5f3;color:#075e54;border:1px dashed #075e54;border-radius:7px;padding:5px 12px;cursor:pointer;font-size:12px;font-weight:600;margin-top:4px;}
+.quick-sel{flex:1;min-width:150px;font-size:12px;}
+.vitals-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px;}
+#addPatient{width:100%;padding:12px;background:#075e54;color:#fff;border:none;border-radius:10px;font-size:15px;font-weight:700;cursor:pointer;margin-bottom:12px;}
+.bottom-bar{position:fixed;bottom:0;left:0;right:0;background:#f0f4f8;padding:10px 12px 12px;box-shadow:0 -2px 10px #0001;z-index:100;}
+.preview-box{background:#e9f5e9;border:1px solid #25d366;border-radius:10px;padding:12px;margin-bottom:8px;font-size:12px;white-space:pre-wrap;word-break:break-word;max-height:200px;overflow-y:auto;font-family:monospace;}
+.btn-row{display:flex;gap:8px;}
+#previewBtn{flex:1;padding:10px;background:#3730a3;color:#fff;border:none;border-radius:10px;font-size:14px;font-weight:700;cursor:pointer;}
+#sendBtn{flex:1;padding:10px;background:#25d366;color:#fff;border:none;border-radius:10px;font-size:14px;font-weight:700;cursor:pointer;}
+#copyBtn{padding:10px 14px;background:#075e54;color:#fff;border:none;border-radius:10px;font-size:14px;font-weight:700;cursor:pointer;}
+.phone-row{background:#fff;border-radius:12px;padding:10px 14px;margin-bottom:12px;box-shadow:0 2px 8px #0001;display:flex;align-items:center;gap:10px;}
+.phone-row label{margin:0;white-space:nowrap;font-size:13px;font-weight:600;color:#555;}
+.phone-row input{flex:1;margin:0;}
+.save-pt-btn{background:#3730a3;color:#fff;border:none;border-radius:6px;padding:4px 10px;cursor:pointer;font-size:12px;margin-top:4px;}
+</style></head><body>
+<h1>Post Op Rounds</h1>
+<div class="phone-row">
+  <label>WhatsApp No:</label>
+  <input type="tel" id="waPhone" placeholder="91XXXXXXXXXX">
+</div>
+<div id="patients"></div>
+<button id="addPatient" onclick="addPatient()">+ Add Patient</button>
+<div class="bottom-bar">
+  <div class="preview-box" id="previewBox" style="display:none;"></div>
+  <div class="btn-row">
+    <button id="previewBtn" onclick="togglePreview()">Preview Message</button>
+    <button id="copyBtn" onclick="copyMsg()">Copy</button>
+    <button id="sendBtn" onclick="sendWA()">Send WhatsApp</button>
+  </div>
+</div>
+<script>
+// ── Storage helpers ──────────────────────────────────────────────
+function loadList(key,def){try{var s=localStorage.getItem(key);return s?JSON.parse(s):def.slice();}catch(e){return def.slice();}}
+function saveList(key,arr){localStorage.setItem(key,JSON.stringify(arr));}
+
+// ── Saved patients (history) ─────────────────────────────────────
+function getSavedPatients(){return loadList('saved_patients',[]);}
+function savePatientRecord(rec){
+  var pts=getSavedPatients();
+  var idx=pts.findIndex(function(p){return p.name.toLowerCase()===rec.name.toLowerCase();});
+  if(idx>=0){pts[idx]=rec;}else{pts.unshift(rec);}
+  if(pts.length>100)pts=pts.slice(0,100);
+  saveList('saved_patients',pts);
+}
+
+// ── Default lists ────────────────────────────────────────────────
+var DEFAULT_CO=["B/L COM","Lt COM","Rt COM","Unilateral COM","COM","DNS","Nasal Polyposis","Tonsillitis","Adenoid Hypertrophy","Laryngeal Mass","Thyroid Swelling","Parotid Swelling","Neck Mass","Epistaxis","Foreign Body Ear","Foreign Body Nose","Cholesteatoma","Otosclerosis","Vocal Cord Polyp","Vocal Cord Nodule","Peritonsillar Abscess","Obstructive Sleep Apnoea","Subglottic Stenosis","Branchial Cyst","Thyroglossal Cyst","Salivary Gland Calculus","Recurrent Tonsillitis"];
+var DEFAULT_PROC=["Lt Tympanoplasty","Rt Tympanoplasty","B/L Tympanoplasty","Lt Cortical Mastoidectomy with Lt Tympanoplasty","Rt Cortical Mastoidectomy with Rt Tympanoplasty","Lt Modified Radical Mastoidectomy","Rt Modified Radical Mastoidectomy","Lt Radical Mastoidectomy","Rt Radical Mastoidectomy","Septoplasty","FESS","Septoplasty with FESS","Tonsillectomy","Adenoidectomy","Adenotonsillectomy","Microlaryngoscopy","Microlaryngoscopy with Excision of Vocal Cord Polyp","Total Thyroidectomy","Hemithyroidectomy","Parotidectomy","Superficial Parotidectomy","Submandibular Gland Excision","Tracheostomy","Myringotomy with Grommet Insertion","Myringotomy","Excision of Branchial Cyst","Excision of Thyroglossal Cyst","Neck Dissection","Stapedectomy","Stapedotomy","Cochlear Implant","Direct Laryngoscopy","Panendoscopy","Nasal Polypectomy","Caldwell Luc Operation","Nasal Bone Reduction","Rigid Bronchoscopy","Foreign Body Removal","UPPP","Coblation Tonsillectomy"];
+var DEFAULT_FINDINGS=["No soakage","No nystagmus","B/L facial nerve function - intact","Wound healthy","No discharge","Sutures intact","Drain output - nil","Nasal pack in situ","No active bleeding","Tracheostomy tube in situ","Throat pack removed","Eye care done","Mouth opening adequate","No periorbital oedema","No subcutaneous emphysema","Grommet in situ"];
+var DEFAULT_MEDS=["INJ PIPTAZ 4.5G IV TDS","INJ PIPTAZ 2.25G IV TDS","INJ AMIKACIN 500MG IV BD","INJ AMIKACIN 250MG IV BD","INJ CEFTRIAXONE 1GM IV BD","INJ CEFTRIAXONE 500MG IV BD","INJ METRONIDAZOLE 500MG IV TDS","INJ PAN 40MG IV OD","INJ PAN 40MG IV BD","INJ DILONA 75MG(AQ) SLOW IV BD","INJ DILONA 75MG IM BD","INJ KETOROLAC 30MG IV TDS","INJ TRAMADOL 100MG IV SOS","INJ PARACETAMOL 1GM IV TDS","INJ ONDANSETRON 4MG IV TDS","INJ ONDANSETRON 4MG IV SOS","INJ DEXAMETHASONE 8MG IV OD","INJ DEXAMETHASONE 4MG IV BD","INJ HEPARIN 5000U SC BD","INJ ENOXAPARIN 40MG SC OD","INJ FUROSEMIDE 20MG IV OD","INJ VITAMIN C 500MG IV OD","IV FLUIDS NS 500ML TDS","IV FLUIDS RL 500ML TDS","TAB AMOXICLAV 625MG TDS","TAB CIPROFLOXACIN 500MG BD","TAB PARACETAMOL 500MG TDS","TAB PAN 40MG OD","TAB CETIRIZINE 10MG OD","TAB PREDNISOLONE 10MG OD","NASAL SALINE DROPS BD","EAR DROPS CIPROFLOXACIN BD","STEAM INHALATION TDS","INJ XONE 1GM IV BD","INJ XONE 500MG IV BD"];
+
+var patientCount=0,findingCounters={},medCounters={};
+
+// ── Add patient card ─────────────────────────────────────────────
+function addPatient(){
+  patientCount++;
+  var id=patientCount;
+  var div=document.createElement('div');
+  div.className='card';div.id='pt_'+id;
+  var medOpts=loadList('med_list',DEFAULT_MEDS).map(function(m){return '<option value="'+m+'">'+m+'</option>';}).join('');
+  var findOpts=DEFAULT_FINDINGS.map(function(f){return '<option value="'+f+'">'+f+'</option>';}).join('');
+  div.innerHTML=
+    '<div class="card-header">'+
+      '<span class="card-title">Patient '+id+'</span>'+
+      '<button class="remove-btn" onclick="removePatient('+id+')">Remove</button>'+
+    '</div>'+
+    '<label>Name</label>'+
+    '<div class="combo-wrap">'+
+      '<input class="combo-input" id="name_'+id+'" placeholder="Type or select patient name" autocomplete="off" oninput="onNameInput('+id+')">'+
+      '<div class="combo-list" id="name_'+id+'_list"></div>'+
+    '</div>'+
+    '<button class="save-pt-btn" onclick="saveCurrentPatient('+id+')">Save Patient Record</button>'+
+    '<div class="row2">'+
+      '<div><label>Age</label><input id="age_'+id+'" type="number" placeholder="Age" oninput="refreshPreview()"></div>'+
+      '<div><label>Gender</label><select id="gender_'+id+'" onchange="refreshPreview()"><option value="M">Male</option><option value="F" selected>Female</option><option value="C">Child</option></select></div>'+
+    '</div>'+
+    '<div class="row2">'+
+      '<div><label>Anaesthesia</label><select id="anaes_'+id+'" onchange="refreshPreview()"><option>GA</option><option>LA</option><option>GA+LA</option><option>SAB</option><option>Sedation</option></select></div>'+
+      '<div><label>POD</label><input id="pod_'+id+'" type="number" value="0" oninput="refreshPreview()"></div>'+
+    '</div>'+
+    '<label>C/O (Complaint / Diagnosis)</label>'+
+    '<div class="combo-wrap"><input class="combo-input" id="co_'+id+'" placeholder="e.g. B/L COM" autocomplete="off"><div class="combo-list" id="co_'+id+'_list"></div></div>'+
+    '<label>Procedure (S/P)</label>'+
+    '<div class="combo-wrap"><input class="combo-input" id="proc_'+id+'" placeholder="e.g. Lt Tympanoplasty" autocomplete="off"><div class="combo-list" id="proc_'+id+'_list"></div></div>'+
+    '<div class="row2">'+
+      '<div><label>Oral Intake</label><select id="oral_'+id+'" onchange="refreshPreview()"><option>Taken orally</option><option>NPO</option><option>Sips allowed</option><option>NG feeds</option><option>Soft diet</option></select></div>'+
+      '<div><label>Condition</label><select id="cond_'+id+'" onchange="refreshPreview()"><option>Pt stable</option><option>Pt critical</option><option>Pt improving</option><option>Pt comfortable</option><option>Pt deteriorating</option></select></div>'+
+    '</div>'+
+    '<label style="display:flex;align-items:center;gap:6px;margin-top:8px;cursor:pointer;color:#3730a3;">'+
+      '<input type="checkbox" id="showVitals_'+id+'" onchange="toggleVitals('+id+')" style="width:auto;margin:0;"> Add Vitals'+
+    '</label>'+
+    '<div id="vitals_'+id+'" style="display:none;background:#f8faff;border-radius:8px;padding:10px;margin-top:6px;border:1px solid #e0e7ff;">'+
+      '<div class="vitals-grid">'+
+        '<div><label>Pulse (bpm)</label><input id="v_pulse_'+id+'" placeholder="82" oninput="refreshPreview()"></div>'+
+        '<div><label>BP (mmHg)</label><input id="v_bp_'+id+'" placeholder="120/80" oninput="refreshPreview()"></div>'+
+        '<div><label>SpO2 (%)</label><input id="v_spo2_'+id+'" placeholder="98" oninput="refreshPreview()"></div>'+
+        '<div><label>Temp (F)</label><input id="v_temp_'+id+'" placeholder="98.6" oninput="refreshPreview()"></div>'+
+        '<div><label>RR (/min)</label><input id="v_rr_'+id+'" placeholder="16" oninput="refreshPreview()"></div>'+
+        '<div><label>Urine Output</label><input id="v_uo_'+id+'" placeholder="800ml/24h" oninput="refreshPreview()"></div>'+
+      '</div>'+
+    '</div>'+
+    '<label>L/E Findings</label>'+
+    '<div id="findings_'+id+'"></div>'+
+    '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px;">'+
+      '<button class="add-btn" onclick="addFinding('+id+')">+ Custom Finding</button>'+
+      '<select class="quick-sel" onchange="if(this.value){addFinding('+id+',this.value);this.value=\'\';}">'+
+        '<option value="">Quick add finding</option>'+findOpts+
+      '</select>'+
+    '</div>'+
+    '<label>Medications (On:)</label>'+
+    '<div id="meds_'+id+'"></div>'+
+    '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px;">'+
+      '<button class="add-btn" onclick="addMed('+id+')">+ Custom Med</button>'+
+      '<select class="quick-sel" onchange="if(this.value){addMed('+id+',this.value);this.value=\'\';}">'+
+        '<option value="">Quick add medication</option>'+medOpts+
+      '</select>'+
+    '</div>';
+  document.getElementById('patients').appendChild(div);
+  makeCombo('co_'+id,'co_list',DEFAULT_CO);
+  makeCombo('proc_'+id,'proc_list',DEFAULT_PROC);
+  makeNameCombo(id);
+  addMastoidFinding(id);
+  addFinding(id,'No soakage');
+  addFinding(id,'No nystagmus');
+  addFinding(id,'B/L facial nerve function - intact');
+  addMed(id,'INJ PAN 40MG IV OD');
+  refreshPreview();
+}
+
+function removePatient(id){
+  var el=document.getElementById('pt_'+id);
+  if(el)el.remove();
+  refreshPreview();
+}
+
+function toggleVitals(id){
+  document.getElementById('vitals_'+id).style.display=document.getElementById('showVitals_'+id).checked?'block':'none';
+  refreshPreview();
+}
+
+// ── Name combo with patient history ─────────────────────────────
+function makeNameCombo(id){
+  var inp=document.getElementById('name_'+id);
+  var listDiv=document.getElementById('name_'+id+'_list');
+  if(!inp||!listDiv)return;
+  function show(filter){
+    var pts=getSavedPatients();
+    var f=(filter||'').toLowerCase();
+    var items=f?pts.filter(function(p){return p.name.toLowerCase().indexOf(f)!==-1;}):pts;
+    listDiv.innerHTML='';
+    items.slice(0,20).forEach(function(pt){
+      var d=document.createElement('div');
+      d.className='saved-pt';
+      d.textContent=pt.name+' ('+pt.age+'Y/'+pt.gender+')';
+      d.onmousedown=function(e){
+        e.preventDefault();
+        loadPatientRecord(id,pt);
+        listDiv.style.display='none';
+      };
+      listDiv.appendChild(d);
+    });
+    listDiv.style.display=listDiv.children.length?'block':'none';
+  }
+  inp.addEventListener('focus',function(){show(inp.value);});
+  inp.addEventListener('blur',function(){setTimeout(function(){listDiv.style.display='none';},150);});
+}
+
+function onNameInput(id){
+  var inp=document.getElementById('name_'+id);
+  var listDiv=document.getElementById('name_'+id+'_list');
+  var f=inp.value.toLowerCase();
+  var pts=getSavedPatients();
+  var items=f?pts.filter(function(p){return p.name.toLowerCase().indexOf(f)!==-1;}):pts;
+  listDiv.innerHTML='';
+  items.slice(0,20).forEach(function(pt){
+    var d=document.createElement('div');
+    d.className='saved-pt';
+    d.textContent=pt.name+' ('+pt.age+'Y/'+pt.gender+')';
+    d.onmousedown=function(e){
+      e.preventDefault();
+      loadPatientRecord(id,pt);
+      listDiv.style.display='none';
+    };
+    listDiv.appendChild(d);
+  });
+  listDiv.style.display=listDiv.children.length?'block':'none';
+  refreshPreview();
+}
+
+function loadPatientRecord(id,pt){
+  sv('name_'+id,pt.name);
+  sv('age_'+id,pt.age);
+  setSelect('gender_'+id,pt.gender);
+  setSelect('anaes_'+id,pt.anaes||'GA');
+  sv('pod_'+id,pt.pod||'0');
+  sv('co_'+id,pt.co||'');
+  sv('proc_'+id,pt.proc||'');
+  setSelect('oral_'+id,pt.oral||'Taken orally');
+  setSelect('cond_'+id,pt.cond||'Pt stable');
+  // Clear and reload findings
+  document.getElementById('findings_'+id).innerHTML='';
+  findingCounters[id]=0;
+  if(pt.findings&&pt.findings.length){
+    pt.findings.forEach(function(f){
+      if(f.side){addMastoidFindingVal(id,f.side,f.text);}
+      else{addFinding(id,f.text||f);}
+    });
+  }else{
+    addMastoidFinding(id);
+    addFinding(id,'No soakage');
+    addFinding(id,'No nystagmus');
+    addFinding(id,'B/L facial nerve function - intact');
+  }
+  // Clear and reload meds
+  document.getElementById('meds_'+id).innerHTML='';
+  medCounters[id]=0;
+  if(pt.meds&&pt.meds.length){
+    pt.meds.forEach(function(m){addMed(id,m);});
+  }else{
+    addMed(id,'INJ PAN 40MG IV OD');
+  }
+  refreshPreview();
+}
+
+function saveCurrentPatient(id){
+  var name=gv('name_'+id);
+  if(!name){alert('Enter patient name first');return;}
+  var findings=[];
+  document.getElementById('findings_'+id).querySelectorAll('.item-row').forEach(function(row){
+    var sel=row.querySelector('select');
+    var inp=row.querySelector('input');
+    if(inp&&inp.value.trim()){
+      if(sel){findings.push({side:sel.value,text:inp.value.trim()});}
+      else{findings.push({text:inp.value.trim()});}
+    }
+  });
+  var meds=[];
+  document.getElementById('meds_'+id).querySelectorAll('.item-row input').forEach(function(m){
+    if(m.value.trim())meds.push(m.value.trim().toUpperCase());
+  });
+  var rec={
+    name:name,age:gv('age_'+id),gender:gv('gender_'+id),
+    anaes:gv('anaes_'+id),pod:gv('pod_'+id),
+    co:gv('co_'+id),proc:gv('proc_'+id),
+    oral:gv('oral_'+id),cond:gv('cond_'+id),
+    findings:findings,meds:meds
+  };
+  savePatientRecord(rec);
+  alert('Patient "'+name+'" saved!');
+}
+
+function sv(id,val){var el=document.getElementById(id);if(el)el.value=val;}
+function setSelect(id,val){var el=document.getElementById(id);if(!el)return;for(var i=0;i<el.options.length;i++){if(el.options[i].value===val||el.options[i].text===val){el.selectedIndex=i;return;}}}
+
+// ── Findings ─────────────────────────────────────────────────────
+function addMastoidFinding(ptId){
+  addMastoidFindingVal(ptId,'Left','mastoid dressing intact');
+}
+function addMastoidFindingVal(ptId,side,text){
+  if(!findingCounters[ptId])findingCounters[ptId]=0;
+  findingCounters[ptId]++;
+  var fid='f_'+ptId+'_'+findingCounters[ptId];
+  var row=document.createElement('div');
+  row.className='item-row';row.id=fid;
+  var sideOpts=['Left','Right','B/L'].map(function(s){
+    return '<option'+(s===side?' selected':'')+'>'+s+'</option>';
+  }).join('');
+  row.innerHTML=
+    '<select onchange="refreshPreview()" style="width:72px;min-width:72px;padding:7px 4px;">'+sideOpts+'</select>'+
+    '<input placeholder="mastoid dressing intact" value="'+text+'" oninput="refreshPreview()">'+
+    '<button onclick="document.getElementById(\''+fid+'\').remove();refreshPreview()">X</button>';
+  document.getElementById('findings_'+ptId).appendChild(row);
+  refreshPreview();
+}
+
+function addFinding(ptId,val){
+  if(!findingCounters[ptId])findingCounters[ptId]=0;
+  findingCounters[ptId]++;
+  var fid='f_'+ptId+'_'+findingCounters[ptId];
+  var row=document.createElement('div');
+  row.className='item-row';row.id=fid;
+  row.innerHTML='<input placeholder="Finding..." value="'+(val||'')+'" oninput="refreshPreview()"><button onclick="document.getElementById(\''+fid+'\').remove();refreshPreview()">X</button>';
+  document.getElementById('findings_'+ptId).appendChild(row);
+  refreshPreview();
+}
+
+// ── Medications ───────────────────────────────────────────────────
+function addMed(ptId,val){
+  if(!medCounters[ptId])medCounters[ptId]=0;
+  medCounters[ptId]++;
+  var mid='m_'+ptId+'_'+medCounters[ptId];
+  var row=document.createElement('div');
+  row.className='item-row';row.id=mid;
+  var v=(val||'').toUpperCase();
+  row.innerHTML='<input placeholder="e.g. INJ XONE 1GM IV BD" value="'+v+'" oninput="this.value=this.value.toUpperCase();refreshPreview()"><button onclick="document.getElementById(\''+mid+'\').remove();refreshPreview()">X</button>';
+  document.getElementById('meds_'+ptId).appendChild(row);
+  refreshPreview();
+}
+
+// ── Generic combo (C/O, Procedure) ───────────────────────────────
+function makeCombo(inputId,listKey,defaults){
+  var inp=document.getElementById(inputId);
+  var listDiv=document.getElementById(inputId+'_list');
+  if(!inp||!listDiv)return;
+  function getArr(){return loadList(listKey,defaults);}
+  function show(filter){
+    var arr=getArr(),f=(filter||'').toLowerCase();
+    var items=f?arr.filter(function(x){return x.toLowerCase().indexOf(f)!==-1;}):arr;
+    listDiv.innerHTML='';
+    items.slice(0,30).forEach(function(item){
+      var d=document.createElement('div');d.textContent=item;
+      d.onmousedown=function(e){e.preventDefault();inp.value=item;listDiv.style.display='none';refreshPreview();};
+      listDiv.appendChild(d);
+    });
+    if(filter&&!arr.find(function(x){return x.toLowerCase()===f;})){
+      var d=document.createElement('div');d.className='add-new';d.textContent='+ Add "'+filter+'"';
+      d.onmousedown=function(e){e.preventDefault();var a=getArr();a.push(filter);saveList(listKey,a);inp.value=filter;listDiv.style.display='none';refreshPreview();};
+      listDiv.appendChild(d);
+    }
+    listDiv.style.display=listDiv.children.length?'block':'none';
+  }
+  inp.addEventListener('focus',function(){show(inp.value);});
+  inp.addEventListener('input',function(){show(inp.value);refreshPreview();});
+  inp.addEventListener('blur',function(){setTimeout(function(){listDiv.style.display='none';},150);});
+}
+
+// ── Message builder ───────────────────────────────────────────────
+function gv(id){var el=document.getElementById(id);return el?el.value.trim():'';}
+
+function buildMessage(){
+  var cards=document.querySelectorAll('#patients .card');
+  if(!cards.length)return '';
+  var msg='*POST OP ROUNDS*';
+  var num=0;
+  cards.forEach(function(card){
+    var id=card.id.replace('pt_','');
+    var name=gv('name_'+id);if(!name)return;
+    var age=gv('age_'+id),gender=gv('gender_'+id),pod=gv('pod_'+id)||'0';
+    var co=gv('co_'+id),proc=gv('proc_'+id),anaes=gv('anaes_'+id);
+    var oral=gv('oral_'+id),cond=gv('cond_'+id);
+    num++;
+    // Header: 1. Name /Age Y/Gender
+    msg+='\n\n'+num+'. '+name+' /'+age+' Y/'+gender;
+    // C/O on next line
+    if(co)msg+='\nC/O '+co;
+    // S/P: procedure under anaesthesia
+    if(proc)msg+='\nS/P '+proc+' under '+anaes;
+    // POD
+    msg+='\nPOD-'+pod;
+    // Diet
+    if(oral)msg+='\n'+oral;
+    // Condition
+    if(cond)msg+='\n'+cond;
+    // Vitals
+    var showV=document.getElementById('showVitals_'+id)&&document.getElementById('showVitals_'+id).checked;
+    if(showV){
+      var vp=gv('v_pulse_'+id),vb=gv('v_bp_'+id),vs=gv('v_spo2_'+id),vt=gv('v_temp_'+id),vr=gv('v_rr_'+id),vu=gv('v_uo_'+id);
+      var vl=[];
+      if(vp)vl.push('Pulse: '+vp+' bpm');
+      if(vb)vl.push('BP: '+vb+' mmHg');
+      if(vs)vl.push('SpO2: '+vs+'%');
+      if(vt)vl.push('Temp: '+vt+'F');
+      if(vr)vl.push('RR: '+vr+'/min');
+      if(vu)vl.push('UO: '+vu);
+      if(vl.length)msg+='\nVitals: '+vl.join(' | ');
+    }
+    // L/E findings
+    var frows=card.querySelectorAll('#findings_'+id+' .item-row');
+    var fvals=[];
+    frows.forEach(function(row){
+      var sel=row.querySelector('select');
+      var inp=row.querySelector('input');
+      if(!inp||!inp.value.trim())return;
+      fvals.push(sel?sel.value+' '+inp.value.trim():inp.value.trim());
+    });
+    if(fvals.length){msg+='\nL/E:';fvals.forEach(function(f){msg+='\n* '+f;});}
+    // Medications
+    var mvals=[];
+    card.querySelectorAll('#meds_'+id+' .item-row input').forEach(function(m){if(m.value.trim())mvals.push(m.value.trim().toUpperCase());});
+    if(mvals.length){msg+='\nOn:';mvals.forEach(function(m){msg+='\n'+m;});}
+  });
+  return msg;
+}
+
+// ── Preview toggle ────────────────────────────────────────────────
+function togglePreview(){
+  var box=document.getElementById('previewBox');
+  var btn=document.getElementById('previewBtn');
+  if(box.style.display==='none'){
+    box.textContent=buildMessage()||'Add patients to see preview.';
+    box.style.display='block';
+    btn.textContent='Hide Preview';
+    btn.style.background='#6b7280';
+  }else{
+    box.style.display='none';
+    btn.textContent='Preview Message';
+    btn.style.background='#3730a3';
+  }
+}
+
+function refreshPreview(){
+  var box=document.getElementById('previewBox');
+  if(box.style.display!=='none')box.textContent=buildMessage()||'Add patients to see preview.';
+}
+
+function copyMsg(){
+  var msg=buildMessage();
+  if(!msg){alert('Nothing to copy');return;}
+  navigator.clipboard.writeText(msg).then(function(){alert('Copied!');}).catch(function(){prompt('Copy this:',msg);});
+}
+
+function sendWA(){
+  var phone=document.getElementById('waPhone').value.trim().replace(/\D/g,'');
+  if(!phone){alert('Enter WhatsApp number first');return;}
+  var msg=buildMessage();
+  if(!msg){alert('Add at least one patient');return;}
+  window.open('https://wa.me/'+phone+'?text='+encodeURIComponent(msg),'_blank');
+}
+
+localStorage.removeItem('co_list');
+
+  // Register service worker
+  if('serviceWorker' in navigator){
+    navigator.serviceWorker.register('./sw.js').catch(function(){});
+  }
+addPatient();
+</script></body></html>
